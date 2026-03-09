@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Room · Folio</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: #1a0f0a; overflow: hidden; font-family: 'Georgia', serif; cursor: none; }
+#c { display: block; width: 100vw; height: 100vh; }
+
+/* ── Loading ── */
+#loading {
+  position: fixed; inset: 0; background: #1a0f0a;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  z-index: 100; color: #E8A87C;
+}
+#loading h1 { font-size: 2.2rem; letter-spacing: 0.4em; font-weight: 400; margin-bottom: 0.5rem; }
+#loading .sub { font-size: 0.72rem; letter-spacing: 0.3em; opacity: 0.45; margin-bottom: 2.5rem; }
+.bar { width: 180px; height: 1px; background: rgba(232,168,124,0.2); }
+.bar-fill { height: 100%; width: 0%; background: #E8A87C; transition: width 0.25s ease; }
+
+/* ── Cursor ── */
+#cursor {
+  position: fixed; width: 8px; height: 8px; background: #E8A87C; border-radius: 50%;
+  pointer-events: none; transform: translate(-50%,-50%); z-index: 200;
+  transition: width 0.25s, height 0.25s, background 0.25s;
+}
+#cursor.hover {
+  width: 38px; height: 38px; background: transparent;
+  border: 1px solid rgba(232,168,124,0.55);
+}
+
+/* ── Object label ── */
+#label {
+  position: fixed; pointer-events: none; z-index: 150;
+  background: rgba(20,10,5,0.88); border: 1px solid rgba(232,168,124,0.3);
+  color: #E8A87C; padding: 0.35rem 0.85rem; font-size: 0.68rem;
+  letter-spacing: 0.2em; opacity: 0; transition: opacity 0.18s;
+}
+
+/* ── Hint ── */
+#hint {
+  position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%);
+  color: rgba(255,255,255,0.28); font-size: 0.7rem; letter-spacing: 0.22em;
+  pointer-events: none; transition: opacity 0.5s;
+}
+
+/* ── Panel ── */
+#panel {
+  position: fixed; right: -420px; top: 0; width: 400px; height: 100vh;
+  background: rgba(16,8,4,0.96); backdrop-filter: blur(24px);
+  border-left: 1px solid rgba(232,168,124,0.15); padding: 3.5rem 2.5rem 2rem;
+  transition: right 0.55s cubic-bezier(0.4,0,0.2,1); z-index: 50; overflow-y: auto;
+}
+#panel.open { right: 0; }
+#panel::-webkit-scrollbar { width: 3px; }
+#panel::-webkit-scrollbar-thumb { background: rgba(232,168,124,0.2); }
+
+#panel-close {
+  position: absolute; top: 1.5rem; right: 1.5rem; background: none; border: none;
+  color: rgba(232,168,124,0.5); font-size: 1.4rem; cursor: pointer;
+  transition: color 0.2s; line-height: 1;
+}
+#panel-close:hover { color: #E8A87C; }
+
+#panel h2 {
+  color: #E8A87C; font-size: 1.3rem; font-weight: 400;
+  letter-spacing: 0.3em; margin-bottom: 0.4rem;
+}
+.panel-sub {
+  color: rgba(255,255,255,0.3); font-size: 0.68rem; letter-spacing: 0.2em;
+  padding-bottom: 1.5rem; border-bottom: 1px solid rgba(232,168,124,0.1);
+  margin-bottom: 2rem;
+}
+.panel-section { margin-bottom: 1.8rem; }
+.panel-section h3 {
+  color: rgba(232,168,124,0.6); font-size: 0.65rem;
+  letter-spacing: 0.25em; font-weight: 400; margin-bottom: 0.9rem;
+}
+.panel-section p { color: rgba(255,255,255,0.6); font-size: 0.82rem; line-height: 1.8; }
+
+.tag {
+  display: inline-block; padding: 0.2rem 0.7rem; margin: 0.2rem;
+  border: 1px solid rgba(232,168,124,0.25); color: rgba(232,168,124,0.7);
+  font-size: 0.65rem; letter-spacing: 0.15em;
+}
+
+.project-card {
+  border: 1px solid rgba(255,255,255,0.07); padding: 1.1rem 1.2rem;
+  margin-bottom: 0.9rem; cursor: pointer;
+  transition: border-color 0.25s, background 0.25s;
+}
+.project-card:hover {
+  border-color: rgba(232,168,124,0.35);
+  background: rgba(232,168,124,0.04);
+}
+.project-card h4 { color: #fff; font-size: 0.85rem; font-weight: 400; margin-bottom: 0.5rem; letter-spacing: 0.08em; }
+.project-card p { color: rgba(255,255,255,0.45); font-size: 0.75rem; line-height: 1.6; }
+.project-card .year { color: rgba(232,168,124,0.45); font-size: 0.65rem; letter-spacing: 0.15em; margin-top: 0.6rem; }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div id="loading">
+  <h1>✦ FOLIO</h1>
+  <p class="sub">preparing your room</p>
+  <div class="bar"><div class="bar-fill" id="bar-fill"></div></div>
+</div>
+
+<div id="hint">hover over objects &nbsp;·&nbsp; click to explore</div>
+<div id="label"></div>
+<div id="cursor"></div>
+
+<div id="panel">
+  <button id="panel-close">×</button>
+  <h2 id="panel-title"></h2>
+  <p class="panel-sub" id="panel-sub"></p>
+  <div id="panel-body"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════════════════════════
+// 1. PANEL CONTENT
+// ═══════════════════════════════════════════════════════════════════════════
+const CONTENT = {
+  monitor: {
+    title: 'PROJECTS',
+    sub: 'selected work — 2024 / 2025',
+    body: `
+      <div class="project-card">
+        <h4>Room Folio</h4>
+        <p>Interactive 3D portfolio. Explorable room environment built with Three.js and GSAP. No build tools — pure browser magic.</p>
+        <p class="year">2025 · Three.js · GSAP</p>
+      </div>
+      <div class="project-card">
+        <h4>Arena Shooter</h4>
+        <p>Top-down canvas game. 5 levels × 3 waves, 4 enemy types, particle system, screen shake, 60fps.</p>
+        <p class="year">2024 · Canvas · Vanilla JS</p>
+      </div>
+      <div class="project-card">
+        <h4>Tic Tac Toe</h4>
+        <p>Two-player browser game with persistent score tracking and a clean, minimal UI. Zero dependencies.</p>
+        <p class="year">2024 · HTML · CSS · JS</p>
+      </div>
+      <div class="project-card">
+        <h4>More on GitHub →</h4>
+        <p>Open source projects, experiments, and weekend builds.</p>
+        <p class="year">github.com/yourname</p>
+      </div>
+    `
+  },
+  bookshelf: {
+    title: 'SKILLS',
+    sub: 'tools & technologies',
+    body: `
+      <div class="panel-section">
+        <h3>CREATIVE CODE</h3>
+        <span class="tag">Three.js</span><span class="tag">GSAP</span><span class="tag">Canvas API</span><span class="tag">WebGL</span>
+      </div>
+      <div class="panel-section">
+        <h3>FRONTEND</h3>
+        <span class="tag">JavaScript</span><span class="tag">TypeScript</span><span class="tag">React</span><span class="tag">CSS / SCSS</span><span class="tag">HTML</span>
+      </div>
+      <div class="panel-section">
+        <h3>BACKEND</h3>
+        <span class="tag">Node.js</span><span class="tag">Python</span><span class="tag">PostgreSQL</span><span class="tag">REST</span>
+      </div>
+      <div class="panel-section">
+        <h3>TOOLS</h3>
+        <span class="tag">Git</span><span class="tag">Figma</span><span class="tag">Blender</span><span class="tag">Vite</span>
+      </div>
+    `
+  },
+  bed: {
+    title: 'ABOUT',
+    sub: 'hello there ✦',
+    body: `
+      <div class="panel-section">
+        <p>I'm a creative developer who loves building immersive web experiences. I blend design sensibility with technical craft to make things that feel alive in the browser.</p>
+      </div>
+      <div class="panel-section">
+        <h3>CURRENTLY</h3>
+        <p>Exploring 3D on the web. Pushing primitives around until they look like furniture. Wondering if a website can feel like a place.</p>
+      </div>
+      <div class="panel-section">
+        <h3>ALSO INTO</h3>
+        <p>Long playlists, rainy afternoons, good books, and petting cats that don't want to be petted.</p>
+      </div>
+      <div class="panel-section">
+        <h3>BASED IN</h3>
+        <p>Somewhere with good coffee.</p>
+      </div>
+    `
+  },
+  plant: {
+    title: 'CONTACT',
+    sub: 'let\'s make something',
+    body: `
+      <div class="panel-section">
+        <p>Open to freelance work, collaborations, and interesting conversations. If you have a project idea — reach out.</p>
+      </div>
+      <div class="panel-section">
+        <h3>EMAIL</h3>
+        <p>hello@yourname.dev</p>
+      </div>
+      <div class="panel-section">
+        <h3>ELSEWHERE</h3>
+        <span class="tag">GitHub</span>
+        <span class="tag">Twitter / X</span>
+        <span class="tag">LinkedIn</span>
+        <span class="tag">Dribbble</span>
+      </div>
+      <div class="panel-section">
+        <h3>AVAILABILITY</h3>
+        <p>Currently available for new projects starting Q2 2025.</p>
+      </div>
+    `
+  }
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 2. SCENE SETUP
+// ═══════════════════════════════════════════════════════════════════════════
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1a0f0a);
+scene.fog = new THREE.FogExp2(0x1a0f0a, 0.055);
+
+const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 50);
+camera.position.set(5, 4, 7);
+camera.lookAt(0, 1.2, 0);
+const camBase = new THREE.Vector3(5, 4, 7);
+const camTarget = new THREE.Vector3().copy(camBase);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 3. LIGHTS
+// ═══════════════════════════════════════════════════════════════════════════
+scene.add(new THREE.AmbientLight(0xffe8d0, 0.35));
+
+const sunLight = new THREE.DirectionalLight(0xc8deff, 1.4);
+sunLight.position.set(-5, 5, 3);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(1024, 1024);
+Object.assign(sunLight.shadow.camera, { left: -7, right: 7, top: 6, bottom: -6, near: 0.1, far: 22 });
+scene.add(sunLight);
+
+const lampLight = new THREE.PointLight(0xffcc66, 2.2, 4.5);
+lampLight.position.set(1.5, 2.4, -2.3);
+lampLight.castShadow = true;
+scene.add(lampLight);
+
+const fill = new THREE.DirectionalLight(0xffd8c0, 0.25);
+fill.position.set(4, 2, 6);
+scene.add(fill);
+
+// Lamp breathing
+gsap.to(lampLight, { intensity: 1.6, duration: 2.5, repeat: -1, yoyo: true, ease: 'sine.inOut' });
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 4. MATERIALS
+// ═══════════════════════════════════════════════════════════════════════════
+const M = {
+  wall:      new THREE.MeshLambertMaterial({ color: 0xf2dfc4 }),
+  wallAccent:new THREE.MeshLambertMaterial({ color: 0xe8ccaa }),
+  floor:     new THREE.MeshLambertMaterial({ color: 0x7a5530 }),
+  floorDark: new THREE.MeshLambertMaterial({ color: 0x5a3e22 }),
+  ceiling:   new THREE.MeshLambertMaterial({ color: 0xeee0cc }),
+  deskWood:  new THREE.MeshLambertMaterial({ color: 0x6b4020 }),
+  deskLight: new THREE.MeshLambertMaterial({ color: 0x8a5830 }),
+  shelf:     new THREE.MeshLambertMaterial({ color: 0x7a5030 }),
+  bedFrame:  new THREE.MeshLambertMaterial({ color: 0x3c2a1a }),
+  mattress:  new THREE.MeshLambertMaterial({ color: 0xf2ece0 }),
+  sheet:     new THREE.MeshLambertMaterial({ color: 0xc890a8 }),
+  pillow:    new THREE.MeshLambertMaterial({ color: 0xf8eef4 }),
+  monitor:   new THREE.MeshLambertMaterial({ color: 0x1c1c1c }),
+  screen:    new THREE.MeshLambertMaterial({ color: 0x1a3560, emissive: 0x0d2040, emissiveIntensity: 0.7 }),
+  keyboard:  new THREE.MeshLambertMaterial({ color: 0x252525 }),
+  mouse:     new THREE.MeshLambertMaterial({ color: 0x1a1a1a }),
+  lamp:      new THREE.MeshLambertMaterial({ color: 0xc8a060 }),
+  lampGlow:  new THREE.MeshLambertMaterial({ color: 0xffffbb, emissive: 0xffffbb, emissiveIntensity: 1.2 }),
+  pot:       new THREE.MeshLambertMaterial({ color: 0xbe4a1a }),
+  soil:      new THREE.MeshLambertMaterial({ color: 0x3a2818 }),
+  leaf:      new THREE.MeshLambertMaterial({ color: 0x2d7832 }),
+  leafDark:  new THREE.MeshLambertMaterial({ color: 0x1e5425 }),
+  stem:      new THREE.MeshLambertMaterial({ color: 0x3a5820 }),
+  glass:     new THREE.MeshLambertMaterial({ color: 0x99c4e8, transparent: true, opacity: 0.45, side: THREE.DoubleSide }),
+  winFrame:  new THREE.MeshLambertMaterial({ color: 0xf5ece0 }),
+  rug:       new THREE.MeshLambertMaterial({ color: 0x8870aa }),
+  rugBorder: new THREE.MeshLambertMaterial({ color: 0xaa90cc }),
+  mugBody:   new THREE.MeshLambertMaterial({ color: 0xb87890 }),
+  black:     new THREE.MeshLambertMaterial({ color: 0x0d0d0d }),
+  white:     new THREE.MeshLambertMaterial({ color: 0xf0f0f0 }),
+  metal:     new THREE.MeshLambertMaterial({ color: 0x888888 }),
+  paper:     new THREE.MeshLambertMaterial({ color: 0xfaf5ec }),
+};
+
+const BOOK_COLORS = [0xc84040, 0x3878a0, 0x2a9060, 0xe0b840, 0xe07830, 0x6860a0, 0xaa6888, 0x70a8b8, 0xa06040, 0x508070];
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 5. GEOMETRY HELPERS
+// ═══════════════════════════════════════════════════════════════════════════
+function box(w, h, d, mat, x = 0, y = 0, z = 0, shadow = true) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  m.castShadow = shadow;
+  m.receiveShadow = true;
+  return m;
+}
+function cyl(rt, rb, h, seg, mat, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+}
+function sph(r, mat, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mat);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  return m;
+}
+function grp(...children) {
+  const g = new THREE.Group();
+  children.forEach(c => g.add(c));
+  return g;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 6. ROOM SHELL
+// ═══════════════════════════════════════════════════════════════════════════
+const RW = 9, RH = 4.2, RD = 7.5;
+
+// Floor with planks illusion
+const floor = box(RW, 0.12, RD, M.floor, 0, 0, 0, false);
+floor.receiveShadow = true;
+scene.add(floor);
+// Plank lines
+for (let i = -3; i <= 3; i++) {
+  const plank = box(0.02, 0.13, RD, M.floorDark, i * 0.85, 0.01, 0, false);
+  scene.add(plank);
+}
+
+// Rug
+scene.add(box(3.2, 0.07, 2.8, M.rug, 0.3, 0.1, 1.8, false));
+scene.add(box(3.0, 0.08, 2.6, M.rugBorder, 0.3, 0.11, 1.8, false));
+
+// Back wall
+const backWall = box(RW, RH, 0.12, M.wall, 0, RH / 2, -RD / 2, false);
+backWall.receiveShadow = true;
+scene.add(backWall);
+
+// Left wall
+const leftWall = box(0.12, RH, RD, M.wall, -RW / 2, RH / 2, 0, false);
+leftWall.receiveShadow = true;
+scene.add(leftWall);
+
+// Ceiling
+scene.add(box(RW, 0.12, RD, M.ceiling, 0, RH, 0, false));
+
+// Baseboard
+scene.add(box(RW, 0.14, 0.04, M.deskWood, 0, 0.07, -RD / 2 + 0.08, false));
+scene.add(box(0.04, 0.14, RD, M.deskWood, -RW / 2 + 0.08, 0.07, 0, false));
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 7. WINDOW
+// ═══════════════════════════════════════════════════════════════════════════
+{
+  const wx = -RW / 2 + 0.08, wy = 2.4, wz = -0.8;
+  const ww = 0.1, wh = 2.1, wdep = 1.6;
+
+  // Frame outer
+  scene.add(box(ww, wh + 0.12, wdep + 0.12, M.winFrame, wx, wy, wz, false));
+  // Frame inner (hollow)
+  const wGlass = box(ww + 0.02, wh - 0.1, wdep - 0.1, M.glass, wx, wy, wz, false);
+  scene.add(wGlass);
+  // Cross bars
+  scene.add(box(ww + 0.02, 0.07, wdep - 0.1, M.winFrame, wx, wy, wz, false));
+  scene.add(box(ww + 0.02, wh - 0.1, 0.07, M.winFrame, wx, wy + 0.2, wz, false));
+
+  // Light beam (atmospheric)
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0xb8d8ff, transparent: true, opacity: 0.025, side: THREE.DoubleSide });
+  const beam = new THREE.Mesh(new THREE.ConeGeometry(2, 5, 4, 1, true), beamMat);
+  beam.rotation.z = -Math.PI / 2;
+  beam.position.set(2, 1.5, wz);
+  scene.add(beam);
+
+  // Light dust particles
+  const dustGeo = new THREE.BufferGeometry();
+  const dustPos = new Float32Array(80 * 3);
+  for (let i = 0; i < 80; i++) {
+    dustPos[i * 3]     = wx + Math.random() * 4;
+    dustPos[i * 3 + 1] = 0.5 + Math.random() * 3;
+    dustPos[i * 3 + 2] = wz + (Math.random() - 0.5) * 1.8;
+  }
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+  const dustMat = new THREE.PointsMaterial({ color: 0xfff0d0, size: 0.022, transparent: true, opacity: 0.5 });
+  scene.add(new THREE.Points(dustGeo, dustMat));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 8. DESK
+// ═══════════════════════════════════════════════════════════════════════════
+const deskGroup = new THREE.Group();
+deskGroup.position.set(1.2, 0, -3.1);
+
+// Surface
+deskGroup.add(box(2.8, 0.07, 0.95, M.deskWood, 0, 0.77, 0));
+// Edge trim
+deskGroup.add(box(2.8, 0.03, 0.02, M.deskLight, 0, 0.74, -0.475));
+// Legs
+[[-1.3, -0.4], [1.3, -0.4], [-1.3, 0.38], [1.3, 0.38]].forEach(([x, z]) => {
+  deskGroup.add(box(0.055, 0.77, 0.055, M.deskWood, x, 0.385, z));
+});
+// Back panel (modesty panel)
+deskGroup.add(box(2.8, 0.55, 0.04, M.deskWood, 0, 0.44, -0.455));
+// Drawer (decorative)
+deskGroup.add(box(0.65, 0.14, 0.06, M.deskLight, 0.5, 0.62, -0.48));
+deskGroup.add(box(0.03, 0.03, 0.04, M.metal, 0.5, 0.62, -0.46));
+
+scene.add(deskGroup);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 9. MONITOR (interactable)
+// ═══════════════════════════════════════════════════════════════════════════
+const monitorGroup = new THREE.Group();
+monitorGroup.position.set(1.0, 0.8, -3.45);
+
+// Screen bezel
+monitorGroup.add(box(1.15, 0.7, 0.065, M.monitor, 0, 0.66, 0));
+// Screen
+monitorGroup.add(box(1.05, 0.6, 0.045, M.screen, 0, 0.66, 0.015));
+// Chin (bezel bottom)
+monitorGroup.add(box(1.15, 0.07, 0.065, M.monitor, 0, 0.285, 0));
+// Stand neck
+monitorGroup.add(box(0.04, 0.26, 0.04, M.metal, 0, 0.2, 0));
+// Stand base
+monitorGroup.add(box(0.35, 0.025, 0.22, M.monitor, 0, 0.05, 0.05));
+// Keyboard
+monitorGroup.add(box(0.82, 0.022, 0.3, M.keyboard, 0.05, 0.013, 0.52));
+// Mouse
+monitorGroup.add(box(0.075, 0.018, 0.115, M.mouse, 0.58, 0.012, 0.5));
+// Notebook
+monitorGroup.add(box(0.3, 0.01, 0.4, M.paper, -0.65, 0.012, 0.44));
+// Pen
+monitorGroup.add(box(0.008, 0.008, 0.3, M.black, -0.62, 0.015, 0.25));
+// Small plant (succulent) on desk
+const suc = new THREE.Group();
+suc.add(cyl(0.06, 0.05, 0.08, 8, M.pot, 0, 0.04, 0));
+suc.add(sph(0.07, M.leaf, 0, 0.12, 0));
+suc.add(sph(0.04, M.leafDark, 0.05, 0.16, 0.02));
+suc.position.set(-0.82, 0.01, 0.1);
+monitorGroup.add(suc);
+
+scene.add(monitorGroup);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 10. DESK LAMP
+// ═══════════════════════════════════════════════════════════════════════════
+const lampGroup = new THREE.Group();
+lampGroup.position.set(2.1, 0.81, -3.45);
+
+// Base
+lampGroup.add(cyl(0.1, 0.13, 0.035, 10, M.lamp, 0, 0.018, 0));
+// Arm base
+lampGroup.add(cyl(0.025, 0.025, 0.48, 6, M.lamp, 0, 0.26, 0));
+lampGroup.children[1].rotation.z = 0.18;
+// Arm 2
+lampGroup.add(cyl(0.02, 0.02, 0.38, 6, M.lamp, 0.1, 0.58, 0));
+lampGroup.children[2].rotation.z = -0.25;
+// Shade
+lampGroup.add(cyl(0.13, 0.07, 0.18, 8, M.lamp, 0.15, 0.78, 0));
+// Bulb glow
+lampGroup.add(sph(0.055, M.lampGlow, 0.15, 0.74, 0));
+
+scene.add(lampGroup);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 11. BOOKSHELF (interactable)
+// ═══════════════════════════════════════════════════════════════════════════
+const shelfGroup = new THREE.Group();
+shelfGroup.position.set(-3.5, 0, -3.0);
+
+const SW = 1.5, SH = 3.0, SD = 0.42;
+// Back panel
+shelfGroup.add(box(SW, SH, 0.05, M.shelf, 0, SH / 2, -SD / 2 + 0.025));
+// Side panels
+shelfGroup.add(box(0.055, SH, SD, M.shelf, -SW / 2 + 0.027, SH / 2, 0));
+shelfGroup.add(box(0.055, SH, SD, M.shelf,  SW / 2 - 0.027, SH / 2, 0));
+// Top/Bottom
+shelfGroup.add(box(SW, 0.05, SD, M.shelf, 0, 0.025, 0));
+shelfGroup.add(box(SW, 0.05, SD, M.shelf, 0, SH - 0.025, 0));
+// Shelves
+[0.72, 1.44, 2.16].forEach(y => {
+  shelfGroup.add(box(SW - 0.11, 0.04, SD, M.shelf, 0, y, 0));
+});
+
+// Books - 3 rows
+const bookRows = [
+  { y: 0.4,  books: [[-0.55,0.22], [-0.35,0.28], [-0.14,0.19], [0.06,0.25], [0.26,0.21], [0.45,0.24]] },
+  { y: 1.12, books: [[-0.52,0.24], [-0.30,0.20], [-0.10,0.26], [0.12,0.18], [0.32,0.23], [0.50,0.20]] },
+  { y: 1.84, books: [[-0.50,0.21], [-0.28,0.25], [-0.06,0.22], [0.14,0.27], [0.34,0.19], [0.52,0.23]] },
+];
+bookRows.forEach(({ y, books }, ri) => {
+  books.forEach(([x, h], bi) => {
+    const idx = (ri * 6 + bi) % BOOK_COLORS.length;
+    const bMat = new THREE.MeshLambertMaterial({ color: BOOK_COLORS[idx] });
+    shelfGroup.add(box(0.075, h * 2, SD - 0.06, bMat, x, y + h, 0));
+  });
+});
+
+// Top shelf decor
+shelfGroup.add(sph(0.075, new THREE.MeshLambertMaterial({ color: 0xe8c040 }), -0.45, SH - 0.04, 0.08));
+shelfGroup.add(cyl(0.04, 0.04, 0.14, 8, new THREE.MeshLambertMaterial({ color: 0xf08040 }), -0.1, SH, 0.05));
+shelfGroup.add(sph(0.05, new THREE.MeshLambertMaterial({ color: 0x70a0c0 }), 0.2, SH - 0.02, 0.08));
+
+scene.add(shelfGroup);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 12. BED (interactable)
+// ═══════════════════════════════════════════════════════════════════════════
+const bedGroup = new THREE.Group();
+bedGroup.position.set(-1.6, 0, 1.8);
+
+const BW = 1.8, BL = 3.4;
+// Frame base
+bedGroup.add(box(BW, 0.22, BL, M.bedFrame, 0, 0.11, 0));
+// Mattress
+bedGroup.add(box(BW - 0.08, 0.2, BL - 0.06, M.mattress, 0, 0.32, 0));
+// Pillow × 2
+bedGroup.add(box(0.65, 0.13, 0.42, M.pillow, -0.44, 0.46, -BL / 2 + 0.3));
+bedGroup.add(box(0.65, 0.13, 0.42, M.pillow, 0.44, 0.46, -BL / 2 + 0.3));
+// Blanket
+bedGroup.add(box(BW - 0.1, 0.1, BL * 0.56, M.sheet, 0, 0.47, BL * 0.18));
+// Blanket fold edge
+bedGroup.add(box(BW - 0.1, 0.14, 0.08, new THREE.MeshLambertMaterial({ color: 0xd8a0bc }), 0, 0.49, -BL * 0.1));
+// Headboard
+bedGroup.add(box(BW, 0.95, 0.1, M.bedFrame, 0, 0.7, -BL / 2 + 0.05));
+// Headboard detail
+bedGroup.add(box(BW - 0.2, 0.7, 0.05, new THREE.MeshLambertMaterial({ color: 0x4e3828 }), 0, 0.72, -BL / 2 + 0.1));
+// Legs
+[[-BW / 2 + 0.1, BL / 2 - 0.1], [BW / 2 - 0.1, BL / 2 - 0.1],
+ [-BW / 2 + 0.1, -BL / 2 + 0.1], [BW / 2 - 0.1, -BL / 2 + 0.1]].forEach(([x, z]) => {
+  bedGroup.add(cyl(0.05, 0.06, 0.22, 6, M.bedFrame, x, 0.11, z));
+});
+
+scene.add(bedGroup);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 13. PLANT (interactable)
+// ═══════════════════════════════════════════════════════════════════════════
+const plantGroup = new THREE.Group();
+plantGroup.position.set(-3.6, 0, 0.8);
+
+// Pot
+plantGroup.add(cyl(0.2, 0.15, 0.36, 12, M.pot, 0, 0.18, 0));
+plantGroup.add(cyl(0.22, 0.2, 0.04, 12, M.pot, 0, 0.36, 0));
+// Soil
+plantGroup.add(cyl(0.19, 0.19, 0.035, 12, M.soil, 0, 0.375, 0));
+// Main stem
+plantGroup.add(cyl(0.025, 0.03, 0.95, 7, M.stem, 0, 0.85, 0));
+// Leaves (blob clusters)
+[
+  [0, 0.78, 0, 0.2], [-0.18, 0.95, 0.1, 0.17], [0.2, 0.9, -0.08, 0.19],
+  [-0.1, 1.1, -0.12, 0.15], [0.16, 1.06, 0.18, 0.16], [0, 1.25, 0, 0.18],
+  [0.08, 0.65, 0.18, 0.14], [-0.2, 0.68, -0.08, 0.15], [0, 1.4, 0.06, 0.13],
+  [-0.14, 1.32, 0.12, 0.12],
+].forEach(([x, y, z, r], i) => {
+  const mat = i % 3 === 0 ? M.leafDark : M.leaf;
+  plantGroup.add(sph(r, mat, x, y, z));
+});
+
+scene.add(plantGroup);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 14. NIGHTSTAND
+// ═══════════════════════════════════════════════════════════════════════════
+{
+  const ns = new THREE.Group();
+  ns.position.set(-3.2, 0, -0.6);
+  // Body
+  ns.add(box(0.52, 0.5, 0.42, M.shelf, 0, 0.25, 0));
+  // Legs
+  [[-0.22, -0.17], [0.22, -0.17], [-0.22, 0.17], [0.22, 0.17]].forEach(([x, z]) => {
+    ns.add(cyl(0.018, 0.018, 0.08, 6, M.deskWood, x, 0.04, z));
+  });
+  // Drawer line
+  ns.add(box(0.5, 0.01, 0.02, M.deskLight, 0, 0.28, 0.22));
+  // Mug
+  ns.add(cyl(0.065, 0.055, 0.09, 10, M.mugBody, 0, 0.565, 0));
+  ns.add(cyl(0.065, 0.065, 0.01, 10, new THREE.MeshLambertMaterial({ color: 0x301818 }), 0, 0.615, 0));
+  // Book lying flat
+  ns.add(box(0.28, 0.025, 0.2, new THREE.MeshLambertMaterial({ color: BOOK_COLORS[4] }), -0.1, 0.515, 0.05));
+  scene.add(ns);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 15. CHAIR AT DESK
+// ═══════════════════════════════════════════════════════════════════════════
+{
+  const ch = new THREE.Group();
+  ch.position.set(1.1, 0, -2.05);
+  const chMat = new THREE.MeshLambertMaterial({ color: 0x303030 });
+  const chLeg = new THREE.MeshLambertMaterial({ color: 0x888888 });
+  // Seat
+  ch.add(box(0.52, 0.07, 0.5, chMat, 0, 0.46, 0));
+  // Back
+  ch.add(box(0.52, 0.55, 0.06, chMat, 0, 0.79, -0.22));
+  // Center pole
+  ch.add(cyl(0.04, 0.04, 0.46, 6, chLeg, 0, 0.23, 0));
+  // 5 legs with wheels
+  for (let i = 0; i < 5; i++) {
+    const angle = (i / 5) * Math.PI * 2;
+    const lx = Math.sin(angle) * 0.28;
+    const lz = Math.cos(angle) * 0.28;
+    ch.add(cyl(0.01, 0.01, 0.28, 4, chLeg, lx, 0.04, lz));
+    ch.add(sph(0.025, new THREE.MeshLambertMaterial({ color: 0x111111 }), lx, 0.025, lz));
+  }
+  scene.add(ch);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 16. SCREEN GLOW PARTICLES
+// ═══════════════════════════════════════════════════════════════════════════
+{
+  const count = 80;
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    pos[i * 3]     = 0.5 + (Math.random() - 0.5) * 1.0;
+    pos[i * 3 + 1] = 1.1 + Math.random() * 0.55;
+    pos[i * 3 + 2] = -3.4;
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: 0x6699ff, size: 0.014, transparent: true, opacity: 0.55 })));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 17. INTERACTIVE OBJECTS REGISTRY
+// ═══════════════════════════════════════════════════════════════════════════
+const interactables = [
+  { group: monitorGroup, key: 'monitor', label: 'PROJECTS' },
+  { group: shelfGroup,   key: 'bookshelf', label: 'SKILLS' },
+  { group: bedGroup,     key: 'bed', label: 'ABOUT' },
+  { group: plantGroup,   key: 'plant', label: 'CONTACT' },
+];
+interactables.forEach(obj => {
+  obj.origY = obj.group.position.y;
+  obj.origRotY = obj.group.rotation.y;
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 18. RAYCASTER & MOUSE
+// ═══════════════════════════════════════════════════════════════════════════
+const raycaster = new THREE.Raycaster();
+const mouse2d = new THREE.Vector2();
+let hoveredObj = null;
+
+const cursorEl = document.getElementById('cursor');
+const labelEl  = document.getElementById('label');
+const panelEl  = document.getElementById('panel');
+
+window.addEventListener('mousemove', e => {
+  cursorEl.style.left = e.clientX + 'px';
+  cursorEl.style.top  = e.clientY + 'px';
+  labelEl.style.left  = (e.clientX + 18) + 'px';
+  labelEl.style.top   = (e.clientY - 6) + 'px';
+  mouse2d.x = (e.clientX / innerWidth) * 2 - 1;
+  mouse2d.y = -(e.clientY / innerHeight) * 2 + 1;
+  // Camera parallax
+  camTarget.x = camBase.x + (e.clientX / innerWidth - 0.5) * 0.7;
+  camTarget.y = camBase.y - (e.clientY / innerHeight - 0.5) * 0.35;
+});
+
+function getHovered() {
+  raycaster.setFromCamera(mouse2d, camera);
+  for (const obj of interactables) {
+    const meshes = [];
+    obj.group.traverse(c => { if (c.isMesh) meshes.push(c); });
+    if (raycaster.intersectObjects(meshes).length) return obj;
+  }
+  return null;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 19. HOVER / CLICK ANIMATIONS
+// ═══════════════════════════════════════════════════════════════════════════
+function onEnter(obj) {
+  gsap.to(obj.group.position, { y: obj.origY + 0.09, duration: 0.45, ease: 'back.out(2)' });
+  gsap.to(obj.group.rotation, { y: obj.origRotY + 0.06, duration: 0.45, ease: 'back.out(2)' });
+  cursorEl.classList.add('hover');
+  labelEl.textContent = obj.label;
+  labelEl.style.opacity = '1';
+}
+function onLeave(obj) {
+  gsap.to(obj.group.position, { y: obj.origY, duration: 0.6, ease: 'elastic.out(1, 0.5)' });
+  gsap.to(obj.group.rotation, { y: obj.origRotY, duration: 0.6, ease: 'elastic.out(1, 0.5)' });
+  cursorEl.classList.remove('hover');
+  labelEl.style.opacity = '0';
+}
+
+function openPanel(obj) {
+  const d = CONTENT[obj.key];
+  document.getElementById('panel-title').textContent = d.title;
+  document.getElementById('panel-sub').textContent = d.sub;
+  document.getElementById('panel-body').innerHTML = d.body;
+  panelEl.classList.add('open');
+  gsap.to(obj.group.position, {
+    y: obj.origY + 0.16, duration: 0.12, ease: 'power2.out',
+    onComplete: () => gsap.to(obj.group.position, { y: obj.origY + 0.09, duration: 0.5, ease: 'elastic.out(1, 0.4)' })
+  });
+}
+
+window.addEventListener('click', () => {
+  const h = getHovered();
+  if (h) openPanel(h);
+});
+document.getElementById('panel-close').addEventListener('click', () => panelEl.classList.remove('open'));
+
+// Close panel on Escape
+window.addEventListener('keydown', e => { if (e.key === 'Escape') panelEl.classList.remove('open'); });
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 20. ANIMATE LOOP
+// ═══════════════════════════════════════════════════════════════════════════
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+
+  // Camera parallax smooth
+  camera.position.lerp(camTarget, 0.035);
+  camera.lookAt(0, 1.2, 0);
+
+  // Hover detection
+  const h = getHovered();
+  if (h !== hoveredObj) {
+    if (hoveredObj) onLeave(hoveredObj);
+    if (h) onEnter(h);
+    hoveredObj = h;
+  }
+
+  // Plant gentle sway
+  plantGroup.rotation.z = Math.sin(t * 0.7) * 0.018;
+  plantGroup.rotation.x = Math.cos(t * 0.5) * 0.01;
+
+  renderer.render(scene, camera);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 21. LOADING → START
+// ═══════════════════════════════════════════════════════════════════════════
+const barFill = document.getElementById('bar-fill');
+const loadingEl = document.getElementById('loading');
+let progress = 0;
+const tick = setInterval(() => {
+  progress += Math.random() * 18 + 4;
+  barFill.style.width = Math.min(progress, 100) + '%';
+  if (progress >= 100) {
+    clearInterval(tick);
+    setTimeout(() => {
+      gsap.to(loadingEl, {
+        opacity: 0, duration: 0.9,
+        onComplete: () => { loadingEl.style.display = 'none'; }
+      });
+      animate();
+      // Fade hint after 5s
+      setTimeout(() => gsap.to(document.getElementById('hint'), { opacity: 0, duration: 1.5 }), 5000);
+    }, 300);
+  }
+}, 90);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 22. RESIZE
+// ═══════════════════════════════════════════════════════════════════════════
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
